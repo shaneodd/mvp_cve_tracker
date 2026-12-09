@@ -1,0 +1,69 @@
+﻿@page "/"
+@inject CveService Cves
+
+<PageTitle>CVE Tracker</PageTitle>
+
+<h1>CVE Tracker</h1>
+<p class="lead">
+    A small sample application for tracking <strong>Common Vulnerabilities and Exposures</strong>:
+    what is affected, how severe it is, and where each one stands on the road to remediation.
+</p>
+<p class="text-muted">
+    Built to explore ASP.NET Core, Blazor Server, Entity Framework Core and an all-Docker workflow.
+</p>
+
+<p>
+    <a class="btn btn-outline-dark" href="cves">View tracker</a>
+    <a class="btn btn-primary" href="cves/new">Add CVE</a>
+    <a class="btn btn-outline-danger" href="cves/kev">Import from CISA KEV</a>
+</p>
+
+@if (_stats is null)
+{
+    <p><em>Loading stats…</em></p>
+}
+else
+{
+    <div class="row g-3 mt-1">
+        <div class="col-6 col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="fs-2 fw-bold">@_stats.Value.Total</div>
+                <div class="text-muted">tracked CVEs</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card h-100 border-danger"><div class="card-body">
+                <div class="fs-2 fw-bold text-danger">@_stats.Value.Critical</div>
+                <div class="text-muted">critical severity</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="fs-2 fw-bold">@_stats.Value.Open</div>
+                <div class="text-muted">still open</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="fs-2 fw-bold">@_stats.Value.Kev</div>
+                <div class="text-muted">from CISA KEV</div>
+            </div></div>
+        </div>
+    </div>
+}
+
+@code {
+    private (int Total, int Critical, int Open, int Kev)? _stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Server-side aggregation would be nicer for big tables; for a few
+        // sample rows pulling them once is perfectly fine and easier to read.
+        var all = await Cves.Queryable().ToListAsync();
+        _stats = (
+            all.Count,
+            all.Count(c => c.Severity == Severity.Critical),
+            all.Count(c => c.Status is not (CveStatus.Remediated or CveStatus.RiskAccepted)),
+            all.Count(c => c.Notes?.Contains("KEV") == true));
+    }
+}

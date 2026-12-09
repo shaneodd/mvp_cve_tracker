@@ -1,0 +1,123 @@
+@page "/cves/kev"
+@rendermode InteractiveServer
+@inject KevCatalogStore KevCatalog
+@inject CveService Cves
+@inject NavigationManager Navigation
+
+<PageTitle>KEV imports</PageTitle>
+
+<h1>CISA KEV catalog</h1>
+<p class="text-muted">
+    The <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank">Known Exploited
+    Vulnerabilities catalog</a> lists vulnerabilities confirmed to be exploited in the wild.
+    Import an entry to start tracking it, then enrich severity from NVD on the edit page.
+</p>
+
+@if (_error is not null)
+{
+    <div class="alert alert-warning">@_error</div>
+}
+else if (_entries is null)
+{
+    <p><span class="spinner-border spinner-border-sm me-2"></span>Downloading catalog (~2 MB, cached for an hour)…</p>
+}
+else
+{
+    <input class="form-control mb-3" style="max-width: 480px;"
+           @bind="_filter" @bind:event="oninput" @bind:after="ApplyFilter"
+           placeholder="Filter by CVE id, vendor, product or name…" />
+
+    <p class="text-muted">
+        Showing top 50 of @_filtered.Count matches (catalog has @_entries.Count entries, version @KevCatalog.CatalogVersion).
+    </p>
+
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>CVE ID</th>
+                <th>Vendor / Product</th>
+                <th>Vulnerability</th>
+                <th>Due date</th>
+                <th>Ransomware</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var kev in _filtered.Take(50))
+            {
+                <tr>
+                    <td><code>@kev.CveId</code></td>
+                    <td>@kev.VendorProject @kev.Product</td>
+                    <td class="text-truncate" style="max-width: 380px;">@kev.VulnerabilityName</td>
+                    <td>@(kev.DueDate?.ToString("yyyy-MM-dd") ?? "—")</td>
+                    <td>@(kev.KnownRansomwareCampaignUse == "Known" ? "Yes" : "No")</td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary" @onclick="() => ImportAsync(kev)" disabled="@_busy">
+                            Import
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @if (_importError is not null)
+    {
+        <div class="alert alert-warning">@_importError</div>
+    }
+}
+
+@code {
+    private IReadOnlyList<KevVulnerability>? _entries;
+    private List<KevVulnerability> _filtered = [];
+    private string _filter = "";
+    private string? _error;
+    private string? _importError;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _entries = await KevCatalog.GetCatalogAsync();
+            _filtered = _entries.ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not download the KEV catalog: {ex.Message}";
+        }
+    }
+
+    /// <summary>Client-side filtering — the catalog is already in memory (cached),
+    /// so there is no need to hit a server per keystroke.</summary>
+    private void ApplyFilter()
+    {
+        if (_entries is null) return;
+
+        var f = _filter.Trim();
+        _filtered = string.IsNullOrEmpty(f)
+            ? _entries.ToList()
+            : _entries.Where(k =>
+                k.CveId.Contains(f, StringComparison.OrdinalIgnoreCase)
+                || (k.VendorProject?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (k.Product?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (k.VulnerabilityName?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false))
+              .ToList();
+    }
+
+    private async Task ImportAsync(KevVulnerability kev)
+    {
+        _busy = true;
+        _importError = null;
+        try
+        {
+            var created = await Cves.AddAsync(kev.ToCve());
+            Navigation.NavigateTo($"/cves/{created.Id}");
+        }
+        catch (InvalidOperationException ex)
+        {
+            _importError = ex.Message; // e.g. already tracked
+            _busy = false;
+        }
+    }
+}

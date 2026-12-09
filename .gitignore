@@ -1,0 +1,31 @@
+# Build output
+bin/
+obj/
+*.binlog
+TestResults/
+artifacts/
+publish/
+
+# IDE / editor
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local secrets and local overrides — never commit these.
+# (The NVD key belongs in `dotnet user-secrets` or the Nvd__ApiKey environment variable.)
+appsettings.Local.json
+*.pfx
+
+# Scratch databases from ad-hoc SQLite runs
+*.db
+*.db-shm
+*.db-wal
+*.sqlite

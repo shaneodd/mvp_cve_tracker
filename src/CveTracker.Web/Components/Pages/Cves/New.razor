@@ -1,0 +1,158 @@
+@page "/cves/new"
+@rendermode InteractiveServer
+@inject CveService Cves
+@inject NvdLookupClient Nvd
+@inject NavigationManager Navigation
+
+<PageTitle>Add CVE</PageTitle>
+
+<h1>Add CVE</h1>
+
+<div class="row mb-4">
+    <div class="col-md-9">
+        <div class="input-group">
+            <input class="form-control" @bind="_lookupId" placeholder="CVE-2024-XXXX — prefill from NVD" />
+            <button class="btn btn-outline-primary" @onclick="FetchFromNvdAsync" disabled="@(_fetching)">
+                @(_fetching ? "Fetching…" : "Fetch from NVD")
+            </button>
+        </div>
+        <small class="form-text">
+            NVD allows 5 requests per 30 seconds without an API key. Recent CVEs may not be analysed yet —
+            fill in the rest of the form manually in that case.
+        </small>
+        @if (_fetchMessage is not null)
+        {
+            <div class="alert alert-info mt-2">@_fetchMessage</div>
+        }
+    </div>
+</div>
+
+<EditForm Model="_model" OnValidSubmit="SubmitAsync">
+    <DataAnnotationsValidator />
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label class="form-label">CVE ID</label>
+            <InputText class="form-control" @bind-Value="_model.CveId" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Affected product</label>
+            <InputText class="form-control" @bind-Value="_model.AffectedProduct" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label">Severity</label>
+            <InputSelect class="form-select" @bind-Value="_model.Severity">
+                @foreach (var s in Enum.GetValues<Severity>())
+                {
+                    <option value="@s">@s</option>
+                }
+            </InputSelect>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label">CVSS v3 score</label>
+            <InputNumber class="form-control" @bind-Value="_model.CvssScore" min="0" max="10" step="0.1" />
+        </div>
+        <div class="col-12">
+            <label class="form-label">Description</label>
+            <InputTextArea class="form-control" rows="4" @bind-Value="_model.Description" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Status</label>
+            <InputSelect class="form-select" @bind-Value="_model.Status">
+                @foreach (var s in Enum.GetValues<CveStatus>())
+                {
+                    <option value="@s">@s</option>
+                }
+            </InputSelect>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Remediation due date</label>
+            <InputDate class="form-control" @bind-Value="_model.DueDate" />
+        </div>
+        <div class="col-md-5">
+            <label class="form-label">Notes</label>
+            <InputText class="form-control" @bind-Value="_model.Notes" />
+        </div>
+    </div>
+
+    <div class="mt-4">
+        <button type="submit" class="btn btn-primary" disabled="@(_saving)">@(_saving ? "Saving…" : "Create CVE")</button>
+        <a class="btn btn-link" href="cves">Cancel</a>
+    </div>
+
+    <div class="mt-3">
+        <ValidationSummary />
+        @if (_error is not null)
+        {
+            <div class="alert alert-warning">@_error</div>
+        }
+    </div>
+</EditForm>
+
+@code {
+    private Cve _model = new();
+    private string _lookupId = "";
+    private string? _fetchMessage;
+    private string? _error;
+    private bool _fetching;
+    private bool _saving;
+
+    /// <summary>
+    /// Prefill the form from the NVD API. The service never throws for expected
+    /// failures (404, rate limit, network) — it returns a tagged outcome instead.
+    /// </summary>
+    private async Task FetchFromNvdAsync()
+    {
+        var id = _lookupId.Trim().ToUpperInvariant();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(id, @"^CVE-\d{4}-[0-9A-Za-z]{4,}$"))
+        {
+            _fetchMessage = "Enter a CVE id like CVE-2021-44228 first.";
+            return;
+        }
+
+        _fetching = true;
+        _fetchMessage = null;
+        var result = await Nvd.LookupAsync(id);
+
+        switch (result.Outcome)
+        {
+            case NvdLookupOutcome.Found:
+                var fetched = result.Cve!;
+                _model.CveId = fetched.CveId;
+                _model.Description = fetched.Description;
+                _model.AffectedProduct = fetched.AffectedProduct;
+                _model.Severity = fetched.Severity;
+                _model.CvssScore = fetched.CvssScore;
+                _fetchMessage = $"{fetched.CveId} fetched from NVD — review the details, set status and due date, then save.";
+                break;
+            case NvdLookupOutcome.NotFound:
+                _fetchMessage = $"{id} was not found at NVD (it may still be reserved or unassigned). Enter the details manually.";
+                break;
+            case NvdLookupOutcome.RateLimited:
+                _fetchMessage = result.Problem;
+                break;
+            default:
+                _fetchMessage = $"NVD lookup failed: {result.Problem}";
+                break;
+        }
+
+        _fetching = false;
+    }
+
+    private async Task SubmitAsync()
+    {
+        _saving = true;
+        _error = null;
+        try
+        {
+            var created = await Cves.AddAsync(_model);
+            Navigation.NavigateTo($"/cves/{created.Id}");
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Duplicate CVE id — stay on the page so the user can fix it.
+            _error = ex.Message;
+            _saving = false;
+        }
+    }
+}

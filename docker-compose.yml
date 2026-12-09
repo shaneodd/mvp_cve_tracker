@@ -1,0 +1,79 @@
+# CVE Tracker — development stack.
+#
+#   docker compose up          # start everything
+#   docker compose up -d db    # just the database
+#
+# Services:
+#   app     the Blazor Server app, running `dotnet watch` against your working copy
+#   db      MariaDB, private network only (no published port on purpose)
+#   adminer a tiny web admin UI for the database, on http://localhost:8081
+#
+# The app image is the plain SDK image — this is a learning prototype, so we trade
+# the production multi-stage build for a fast inner loop. See README for the notes.
+services:
+  app:
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    working_dir: /src
+    # Bind-mount the source and run the app from it. dotnet watch rebuilds and
+    # restarts on change; the polling watcher is required for file events to work
+    # across a bind mount on Linux hosts with inotify limits.
+    # --no-launch-profile: inside the container we bind from ASPNETCORE_URLS
+    # (http://*:8080), not from launchSettings.json, which is for local runs.
+    command: >
+      bash -c "dotnet tool restore &&
+               dotnet watch --project src/CveTracker.Web/CveTracker.Web.csproj run --no-launch-profile"
+    volumes:
+      - .:/src
+      - nuget-packages:/root/.nuget/packages
+      - dotnet-cli:/root/.dotnet
+    ports:
+      - "5123:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://*:8080
+      DOTNET_USE_POLLING_FILE_WATCHER: "1"
+      ConnectionStrings__CveTracker: "Server=db;Port=3306;Database=cvetracker;User=cvetracker;Password=cvetracker;"
+      # Optional: a free NVD API key lifts the rate limit from 5 to 50 requests / 30 s.
+      # Nvd__ApiKey: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # The SDK image has no curl — bash's /dev/tcp redirection is enough to
+      # check that something is listening on the app's HTTP port.
+      test: ["CMD-SHELL", "timeout 3 bash -c 'exec 3<>/dev/tcp/localhost/8080' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  db:
+    image: mariadb:lts
+    # Deliberately NOT publishing 3306 on the host: only the app container needs
+    # the database. Use adminer (below) if you want to look at the data.
+    environment:
+      MARIADB_ROOT_PASSWORD: rootpass
+      MARIADB_DATABASE: cvetracker
+      MARIADB_USER: cvetracker
+      MARIADB_PASSWORD: cvetracker
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  adminer:
+    image: adminer:latest
+    ports:
+      - "8081:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+    depends_on:
+      - db
+
+volumes:
+  db-data:
+  nuget-packages:
+  dotnet-cli:

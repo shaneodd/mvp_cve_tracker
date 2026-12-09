@@ -1,0 +1,84 @@
+@page "/cves/{Id:int}"
+@rendermode InteractiveServer
+@inject CveService Cves
+@inject NavigationManager Navigation
+
+<PageTitle>@(_cve?.CveId ?? "CVE")</PageTitle>
+
+@if (_cve is null)
+{
+    <p><em>Loading…</em></p>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <h1>
+            <code>@_cve.CveId</code>
+            <span class="@SeverityBadge.Css(_cve.Severity) fs-6 align-middle">@_cve.Severity</span>
+            <span class="@SeverityBadge.StatusCss(_cve.Status) fs-6 align-middle">@_cve.Status</span>
+        </h1>
+        <div class="d-flex gap-2 align-items-center">
+            <a class="btn btn-outline-secondary" href="/cves/@_cve.Id/edit">Edit</a>
+            @if (_confirmDelete)
+            {
+                <span>Delete this CVE?</span>
+                <button class="btn btn-danger" @onclick="DeleteAsync">Confirm</button>
+                <button class="btn btn-outline-secondary" @onclick="() => _confirmDelete = false">Cancel</button>
+            }
+            else
+            {
+                <button class="btn btn-outline-danger" @onclick="() => _confirmDelete = true">Delete</button>
+            }
+        </div>
+    </div>
+
+    <dl class="row mt-4">
+        <dt class="col-sm-3">Affected product</dt>
+        <dd class="col-sm-9">@_cve.AffectedProduct</dd>
+
+        <dt class="col-sm-3">CVSS v3 score</dt>
+        <dd class="col-sm-9">@(_cve.CvssScore?.ToString("0.0") ?? "—")</dd>
+
+        <dt class="col-sm-3">Remediation due date</dt>
+        <dd class="col-sm-9">@(_cve.DueDate?.ToString("yyyy-MM-dd") ?? "—")</dd>
+
+        <dt class="col-sm-3">Description</dt>
+        <dd class="col-sm-9">@_cve.Description</dd>
+
+        @if (!string.IsNullOrWhiteSpace(_cve.Notes))
+        {
+            <dt class="col-sm-3">Notes</dt>
+            <dd class="col-sm-9">@_cve.Notes</dd>
+        }
+
+        <dt class="col-sm-3">Created</dt>
+        <dd class="col-sm-9 text-muted">@_cve.CreatedAt.ToString("u") UTC</dd>
+
+        <dt class="col-sm-3">Last updated</dt>
+        <dd class="col-sm-9 text-muted">@_cve.UpdatedAt.ToString("u") UTC</dd>
+    </dl>
+
+    <a href="cves">← Back to tracker</a>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Cve? _cve;
+    private bool _confirmDelete;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _cve = await Cves.GetByIdAsync(Id);
+        if (_cve is null)
+        {
+            Navigation.NavigateTo("/cves");
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        await Cves.DeleteAsync(Id);
+        Navigation.NavigateTo("/cves");
+    }
+}

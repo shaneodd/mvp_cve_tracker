@@ -1,0 +1,19 @@
+# Build output and intermediate files: not needed in any image context, and they are
+# regenerated inside the container anyway.
+**/bin/
+**/obj/
+
+# Local-only configuration and tool state
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+*.db
+*.sqlite
+*.log
+
+# The bind mount means the image context is the whole working copy — keep it honest.
+# (This prototype runs the SDK image directly, so the context is never actually sent;
+# the file documents what must never be baked into an image.)
+.git/

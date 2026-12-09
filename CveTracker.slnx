@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CveTracker.Web/CveTracker.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CveTracker.Tests/CveTracker.Tests.csproj" />
+  </Folder>
+</Solution>

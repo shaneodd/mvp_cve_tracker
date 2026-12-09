@@ -1,0 +1,113 @@
+@page "/cves/{Id:int}/edit"
+@rendermode InteractiveServer
+@inject CveService Cves
+@inject NavigationManager Navigation
+
+<PageTitle>Edit @(_model?.CveId ?? "CVE")</PageTitle>
+
+@if (_model is null)
+{
+    <p><em>Loading…</em></p>
+}
+else
+{
+    <h1>Edit <code>@_model.CveId</code></h1>
+
+    <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+        <DataAnnotationsValidator />
+
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label">CVE ID</label>
+                <InputText class="form-control" @bind-Value="_model.CveId" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Affected product</label>
+                <InputText class="form-control" @bind-Value="_model.AffectedProduct" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">Severity</label>
+                <InputSelect class="form-select" @bind-Value="_model.Severity">
+                    @foreach (var s in Enum.GetValues<Severity>())
+                    {
+                        <option value="@s">@s</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">CVSS v3 score</label>
+                <InputNumber class="form-control" @bind-Value="_model.CvssScore" min="0" max="10" step="0.1" />
+            </div>
+            <div class="col-12">
+                <label class="form-label">Description</label>
+                <InputTextArea class="form-control" rows="4" @bind-Value="_model.Description" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Status</label>
+                <InputSelect class="form-select" @bind-Value="_model.Status">
+                    @foreach (var s in Enum.GetValues<CveStatus>())
+                    {
+                        <option value="@s">@s</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Remediation due date</label>
+                <InputDate class="form-control" @bind-Value="_model.DueDate" />
+            </div>
+            <div class="col-md-5">
+                <label class="form-label">Notes</label>
+                <InputText class="form-control" @bind-Value="_model.Notes" />
+            </div>
+        </div>
+
+        <div class="mt-4">
+            <button type="submit" class="btn btn-primary" disabled="@(_saving)">@(_saving ? "Saving…" : "Save changes")</button>
+            <a class="btn btn-link" href="/cves/@Id">Cancel</a>
+        </div>
+
+        <div class="mt-3">
+            <ValidationSummary />
+            @if (_error is not null)
+            {
+                <div class="alert alert-warning">@_error</div>
+            }
+        </div>
+    </EditForm>
+}
+
+@code {
+    // Route parameter: /cves/42/edit sets Id = 42.
+    [Parameter] public int Id { get; set; }
+
+    private Cve? _model;
+    private string? _error;
+    private bool _saving;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _model = await Cves.GetByIdAsync(Id);
+        if (_model is null)
+        {
+            Navigation.NavigateTo("/cves");
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_model is null) return;
+
+        _saving = true;
+        _error = null;
+        try
+        {
+            await Cves.UpdateAsync(_model);
+            Navigation.NavigateTo($"/cves/{Id}");
+        }
+        catch (InvalidOperationException ex)
+        {
+            _error = ex.Message;
+            _saving = false;
+        }
+    }
+}
