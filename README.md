@@ -1,5 +1,7 @@
 # CVE Tracker
 
+Note this is just a MVP to try out some asp/c# coding since I have not touched it in a long time. This was also worked with the unsloth'd version of qwen8.3-flash-next. I will say doing this in a docker container was a bit wild since the last time I was installing this all on a windows computer with the schools liscenses.
+
 A small sample application for tracking **CVEs** — what is affected, how severe it is, and where
 each one stands on the road to remediation. It exists to explore one vertical slice of the modern
 .NET stack end to end:
